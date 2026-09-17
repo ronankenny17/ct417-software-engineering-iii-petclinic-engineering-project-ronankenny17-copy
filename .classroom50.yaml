@@ -1,0 +1,12 @@
+schema: "classroom50/repo-config/v1"
+classroom: "ct417-software-engineering-iii"
+assignment: "petclinic-engineering-project"
+owner:
+  username: "ronankenny17"
+  id: 148541620
+  accepted_at: "2026-09-17T13:28:50Z"
+source:
+  owner: "CS-UniversityOfGalway-Teaching"
+  owner_id: 142751349
+  repo: "ct417-2627-petclinic"
+  branch: "main"
