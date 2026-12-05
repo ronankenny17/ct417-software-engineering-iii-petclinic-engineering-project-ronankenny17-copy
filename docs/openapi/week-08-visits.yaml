@@ -1,0 +1,177 @@
+openapi: 3.0.3
+info:
+  title: Pet Clinic Visits API
+  version: 1.0.0
+  description: >-
+    Proposed Week 8 contract for the existing visits routes. It reflects the
+    observed local baseline with petclinic.security.enable=false. Requests
+    without petId retain the existing full-list behavior.
+servers:
+  - url: http://localhost:9966/petclinic
+    description: Local Petclinic server
+paths:
+  /api/visits:
+    get:
+      operationId: getVisits
+      summary: List visits, optionally filtered by pet
+      description: >-
+        Omitting petId preserves the existing full visit collection response,
+        including its 404 response when the unfiltered collection is empty.
+        Supplying petId returns only visits for that pet. A known pet with no
+        visits receives 200 with an empty array; an unknown pet receives an
+        empty 404 response.
+      parameters:
+        - name: petId
+          in: query
+          required: false
+          description: Optional numeric ID of the pet whose visits are requested.
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '200':
+          description: >-
+            Visit collection. Without petId this is the full collection; with
+            petId it contains only matching visits. A known pet with no visits
+            is represented by an empty array.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Visit'
+        '400':
+          description: >-
+            The supplied petId is not a valid integer. The existing exception
+            advice negotiates the response content type from Accept.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorInfo'
+              example:
+                className: org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+                exMessage: <conversion message>
+            text/plain:
+              schema:
+                type: string
+              example: >-
+                {"className":"org.springframework.web.method.annotation.MethodArgumentTypeMismatchException","exMessage":"<conversion message>"}
+        '404':
+          description: >-
+            The unfiltered collection is empty, or petId identifies no known
+            pet. The response has no body.
+  /api/visits/{visitId}:
+    get:
+      operationId: getVisitById
+      summary: Get one visit by visit ID
+      description: visitId identifies a visit, not a pet.
+      parameters:
+        - name: visitId
+          in: path
+          required: true
+          description: Numeric ID of the visit.
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '200':
+          description: The requested visit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Visit'
+        '400':
+          description: >-
+            The supplied visitId is not a valid integer. The existing exception
+            advice negotiates the response content type from Accept.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorInfo'
+              example:
+                className: org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+                exMessage: <conversion message>
+            text/plain:
+              schema:
+                type: string
+              example: >-
+                {"className":"org.springframework.web.method.annotation.MethodArgumentTypeMismatchException","exMessage":"<conversion message>"}
+        '404':
+          description: No visit has the supplied ID. The response has no body.
+components:
+  schemas:
+    ErrorInfo:
+      type: object
+      properties:
+        className:
+          type: string
+          example: org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+        exMessage:
+          type: string
+          example: Failed to convert the supplied value to an integer.
+    Visit:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+          example: 1
+        date:
+          type: string
+          description: Visit date formatted as yyyy/MM/dd.
+          example: 2013/01/01
+        description:
+          type: string
+          example: rabies shot
+        pet:
+          $ref: '#/components/schemas/Pet'
+    Pet:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+          example: 7
+        name:
+          type: string
+          example: Samantha
+        birthDate:
+          type: string
+          description: Pet birth date formatted as yyyy/MM/dd.
+          example: 2012/09/04
+        type:
+          $ref: '#/components/schemas/PetType'
+        owner:
+          $ref: '#/components/schemas/Owner'
+    PetType:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+          example: 1
+        name:
+          type: string
+          example: cat
+    Owner:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+          example: 6
+        firstName:
+          type: string
+          example: Jean
+        lastName:
+          type: string
+          example: Coleman
+        address:
+          type: string
+          example: 105 N. Lake St.
+        city:
+          type: string
+          example: Monona
+        telephone:
+          type: string
+          example: 6085552654
