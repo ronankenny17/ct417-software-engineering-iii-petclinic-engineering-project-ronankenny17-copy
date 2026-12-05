@@ -41,6 +41,7 @@ import org.springframework.samples.petclinic.model.Owner;
 import org.springframework.samples.petclinic.model.Pet;
 import org.springframework.samples.petclinic.model.PetType;
 import org.springframework.samples.petclinic.model.Visit;
+import org.springframework.samples.petclinic.service.ClinicService;
 import org.springframework.samples.petclinic.service.clinicService.ApplicationTestConfig;
 import org.springframework.samples.petclinic.service.VisitService;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -68,6 +69,9 @@ public class VisitRestControllerTests {
 
     @MockBean
     private VisitService visitService;
+
+    @MockBean
+    private ClinicService clinicService;
 
     private MockMvc mockMvc;
 
@@ -161,6 +165,59 @@ public class VisitRestControllerTests {
         this.mockMvc.perform(get("/api/visits/")
         	.accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    public void testGetVisitsFilteredByPetId() throws Exception {
+        given(this.clinicService.findPetById(8)).willReturn(visits.get(0).getPet());
+        given(this.visitService.findVisitsByPetId(8)).willReturn(visits);
+        this.mockMvc.perform(get("/api/visits")
+                .param("petId", "8")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(content().contentType("application/json;charset=UTF-8"))
+            .andExpect(jsonPath("$[0].pet.id").value(8))
+            .andExpect(jsonPath("$[1].pet.id").value(8));
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    public void testGetVisitsForKnownPetWithoutVisits() throws Exception {
+        Pet petWithoutVisits = new Pet();
+        petWithoutVisits.setId(9);
+        given(this.clinicService.findPetById(9)).willReturn(petWithoutVisits);
+        given(this.visitService.findVisitsByPetId(9)).willReturn(new ArrayList<Visit>());
+        this.mockMvc.perform(get("/api/visits")
+                .param("petId", "9")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(content().contentType("application/json;charset=UTF-8"))
+            .andExpect(content().json("[]"));
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    public void testGetVisitsForUnknownPet() throws Exception {
+        given(this.clinicService.findPetById(999)).willReturn(null);
+        this.mockMvc.perform(get("/api/visits")
+                .param("petId", "999")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isNotFound())
+            .andExpect(content().string(""));
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    public void testGetVisitsWithMalformedPetId() throws Exception {
+        this.mockMvc.perform(get("/api/visits")
+                .param("petId", "not-a-number")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.className").value(
+                    "org.springframework.web.method.annotation.MethodArgumentTypeMismatchException"))
+            .andExpect(jsonPath("$.exMessage").exists());
     }
 
     @Test
