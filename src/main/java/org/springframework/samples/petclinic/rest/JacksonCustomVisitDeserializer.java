@@ -23,6 +23,7 @@ import java.util.Date;
 
 import org.springframework.samples.petclinic.model.Pet;
 import org.springframework.samples.petclinic.model.Visit;
+import org.springframework.samples.petclinic.model.VisitStatus;
 
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -59,6 +60,18 @@ public class JacksonCustomVisitDeserializer extends StdDeserializer<Visit> {
 		int visitId = node.get("id").asInt();
 		String visitDateStr = node.get("date").asText(null);
 		String description = node.get("description").asText(null);
+		JsonNode statusNode = node.get("status");
+		VisitStatus status = null;
+		if (statusNode != null) {
+			if (!statusNode.isTextual()) {
+				throw new IOException("Visit status must be a string");
+			}
+			try {
+				status = VisitStatus.valueOf(statusNode.asText());
+			} catch (IllegalArgumentException e) {
+				throw new IOException("Unsupported visit status: " + statusNode.asText(), e);
+			}
+		}
 		try {
 			visitDate = formatter.parse(visitDateStr);
 		} catch (ParseException e) {
@@ -72,6 +85,9 @@ public class JacksonCustomVisitDeserializer extends StdDeserializer<Visit> {
 		visit.setDate(visitDate);
 		visit.setDescription(description);
 		visit.setPet(pet);
+		if (status != null) {
+			visit.changeStatus(status);
+		}
 		return visit;
 	}
 

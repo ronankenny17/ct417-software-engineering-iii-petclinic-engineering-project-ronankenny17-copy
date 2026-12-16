@@ -19,6 +19,7 @@ import java.util.Collection;
 
 import org.springframework.dao.DataAccessException;
 import org.springframework.samples.petclinic.model.Visit;
+import org.springframework.samples.petclinic.model.VisitStatus;
 
 public interface VisitService {
 
@@ -27,4 +28,5 @@ public interface VisitService {
 	Collection<Visit> findAllVisits() throws DataAccessException;
 	void saveVisit(Visit visit) throws DataAccessException;
 	void deleteVisit(Visit visit) throws DataAccessException;
+	Visit changeVisitStatus(int visitId, VisitStatus status) throws DataAccessException;
 }

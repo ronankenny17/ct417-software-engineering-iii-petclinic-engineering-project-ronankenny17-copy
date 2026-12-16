@@ -16,6 +16,9 @@
 
 package org.springframework.samples.petclinic.rest;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -37,10 +40,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.samples.petclinic.model.InvalidVisitStatusTransitionException;
 import org.springframework.samples.petclinic.model.Owner;
 import org.springframework.samples.petclinic.model.Pet;
 import org.springframework.samples.petclinic.model.PetType;
 import org.springframework.samples.petclinic.model.Visit;
+import org.springframework.samples.petclinic.model.VisitStatus;
 import org.springframework.samples.petclinic.service.ClinicService;
 import org.springframework.samples.petclinic.service.clinicService.ApplicationTestConfig;
 import org.springframework.samples.petclinic.service.VisitService;
@@ -52,6 +57,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
  * Test class for {@link VisitRestController}
@@ -131,7 +137,8 @@ public class VisitRestControllerTests {
             .andExpect(status().isOk())
             .andExpect(content().contentType("application/json;charset=UTF-8"))
             .andExpect(jsonPath("$.id").value(2))
-            .andExpect(jsonPath("$.description").value("rabies shot"));
+            .andExpect(jsonPath("$.description").value("rabies shot"))
+            .andExpect(jsonPath("$.status").value("SCHEDULED"));
     }
 
     @Test
@@ -144,6 +151,143 @@ public class VisitRestControllerTests {
     }
 
     @Test
+    public void testVisitJsonRoundTripsStatus() throws Exception {
+        Visit visit = visits.get(0);
+        visit.changeStatus(VisitStatus.COMPLETED);
+        ObjectMapper mapper = new ObjectMapper();
+
+        String visitJson = mapper.writeValueAsString(visit);
+        Visit deserializedVisit = mapper.readValue(visitJson, Visit.class);
+
+        assertEquals(VisitStatus.COMPLETED, deserializedVisit.getStatus());
+    }
+
+    @Test
+    public void testVisitJsonWithoutStatusDefaultsToScheduled() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode visitJson = (ObjectNode) mapper.valueToTree(visits.get(0));
+        visitJson.remove("status");
+
+        Visit deserializedVisit = mapper.treeToValue(visitJson, Visit.class);
+
+        assertEquals(VisitStatus.SCHEDULED, deserializedVisit.getStatus());
+    }
+
+    @Test
+    public void testVisitJsonRejectsUnsupportedStatus() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode visitJson = (ObjectNode) mapper.valueToTree(visits.get(0));
+        visitJson.put("status", "IN_PROGRESS");
+
+        try {
+            mapper.readValue(mapper.writeValueAsString(visitJson), Visit.class);
+            fail("Expected an unsupported visit status to be rejected");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("Unsupported visit status"));
+        }
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    public void testChangeVisitStatusSuccess() throws Exception {
+        Visit visit = visits.get(0);
+        visit.changeStatus(VisitStatus.COMPLETED);
+        given(this.visitService.changeVisitStatus(2, VisitStatus.COMPLETED)).willReturn(visit);
+
+        this.mockMvc.perform(put("/api/visits/2/status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"COMPLETED\"}")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(2))
+            .andExpect(jsonPath("$.status").value("COMPLETED"));
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    public void testChangeVisitStatusNoOpReturnsVisit() throws Exception {
+        Visit visit = visits.get(0);
+        given(this.visitService.changeVisitStatus(2, VisitStatus.SCHEDULED)).willReturn(visit);
+
+        this.mockMvc.perform(put("/api/visits/2/status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"SCHEDULED\"}")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SCHEDULED"));
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    public void testChangeVisitStatusForbidden() throws Exception {
+        given(this.visitService.changeVisitStatus(2, VisitStatus.CANCELLED))
+                .willThrow(new InvalidVisitStatusTransitionException(VisitStatus.COMPLETED));
+
+        this.mockMvc.perform(put("/api/visits/2/status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"CANCELLED\"}")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.exMessage").value("Cannot modify status of a completed visit"));
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    public void testChangeVisitStatusNotFound() throws Exception {
+        given(this.visitService.changeVisitStatus(404, VisitStatus.COMPLETED)).willReturn(null);
+
+        this.mockMvc.perform(put("/api/visits/404/status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"COMPLETED\"}")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    public void testChangeVisitStatusMissingStatus() throws Exception {
+        given(this.visitService.changeVisitStatus(2, null))
+                .willThrow(new IllegalArgumentException("Visit status must not be null"));
+
+        this.mockMvc.perform(put("/api/visits/2/status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.exMessage").value("Visit status must not be null"));
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    public void testChangeVisitStatusUnsupportedStatus() throws Exception {
+        this.mockMvc.perform(put("/api/visits/2/status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"IN_PROGRESS\"}")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    public void testChangeVisitStatusRejectsNumericStatus() throws Exception {
+        this.mockMvc.perform(put("/api/visits/2/status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":1}")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    public void testChangeVisitStatusMalformedJson() throws Exception {
+        this.mockMvc.perform(put("/api/visits/2/status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @WithMockUser(roles="OWNER_ADMIN")
     public void testGetAllVisitsSuccess() throws Exception {
         given(this.visitService.findAllVisits()).willReturn(visits);
@@ -153,6 +297,7 @@ public class VisitRestControllerTests {
             .andExpect(content().contentType("application/json;charset=UTF-8"))
         	.andExpect(jsonPath("$.[0].id").value(2))
         	.andExpect(jsonPath("$.[0].description").value("rabies shot"))
+            .andExpect(jsonPath("$.[0].status").value("SCHEDULED"))
         	.andExpect(jsonPath("$.[1].id").value(3))
         	.andExpect(jsonPath("$.[1].description").value("neutered"));
     }
