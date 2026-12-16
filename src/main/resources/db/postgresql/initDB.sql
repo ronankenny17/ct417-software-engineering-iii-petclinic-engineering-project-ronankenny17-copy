@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS visits (
   pet_id INT NOT NULL,
   visit_date DATE,
   description VARCHAR(255),
+  status VARCHAR(20) NOT NULL DEFAULT 'SCHEDULED',
   FOREIGN KEY (pet_id) REFERENCES pets(id),
   CONSTRAINT pk_visits PRIMARY KEY (id)
 );

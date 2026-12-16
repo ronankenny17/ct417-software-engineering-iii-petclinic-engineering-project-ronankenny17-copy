@@ -22,6 +22,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.orm.ObjectRetrievalFailureException;
 import org.springframework.samples.petclinic.model.Visit;
+import org.springframework.samples.petclinic.model.VisitStatus;
 import org.springframework.samples.petclinic.repository.VisitRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -68,5 +69,18 @@ public class VisitServiceImpl implements VisitService {
 	@Transactional
 	public void deleteVisit(Visit visit) throws DataAccessException {
 		visitRepository.delete(visit);
+	}
+
+	@Override
+	@Transactional
+	public Visit changeVisitStatus(int visitId, VisitStatus status) throws DataAccessException {
+		Visit visit = findVisitById(visitId);
+		if (visit == null) {
+			return null;
+		}
+		if (visit.changeStatus(status)) {
+			visitRepository.save(visit);
+		}
+		return visit;
 	}
 }

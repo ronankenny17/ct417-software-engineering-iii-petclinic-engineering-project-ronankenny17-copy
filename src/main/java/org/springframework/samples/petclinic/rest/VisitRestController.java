@@ -88,6 +88,17 @@ public class VisitRestController {
 	}
 
     @PreAuthorize( "hasRole(@roles.OWNER_ADMIN)" )
+	@RequestMapping(value = "/{visitId}/status", method = RequestMethod.PUT, produces = MediaType.APPLICATION_JSON_UTF8_VALUE)
+	public ResponseEntity<Visit> changeVisitStatus(@PathVariable("visitId") int visitId,
+			@RequestBody VisitStatusRequest request) {
+		Visit visit = this.visitService.changeVisitStatus(visitId, request.getStatus());
+		if (visit == null) {
+			return new ResponseEntity<Visit>(HttpStatus.NOT_FOUND);
+		}
+		return new ResponseEntity<Visit>(visit, HttpStatus.OK);
+	}
+
+    @PreAuthorize( "hasRole(@roles.OWNER_ADMIN)" )
 	@RequestMapping(value = "", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_UTF8_VALUE)
 	public ResponseEntity<Visit> addVisit(@RequestBody @Valid Visit visit, BindingResult bindingResult, UriComponentsBuilder ucBuilder){
 		BindingErrorsResponse errors = new BindingErrorsResponse();
